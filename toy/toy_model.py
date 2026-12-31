@@ -18,11 +18,12 @@ mem = torch.zeros(3)
 spk_out, mem_out = [[],[],[]], [[],[],[]]
 input_history = []
 
-# STDP trace - one decaying value per input (5), tracks "how recently did input j spike"
+# STDP traces - decaying values that track "how recently did this neuron spike"
 beta_trace = 0.9
-trace = torch.zeros(5)
-A_plus = 0.05  # max weight nudge size
-A_minus = 0.05
+trace = torch.zeros(5)      # one per input (5)
+trace_post = torch.zeros(3) # one per output neuron (3)
+A_plus = 0.05  # strengthen: input spiked before output
+A_minus = 0.05 # weaken: output spiked before input
 
 # Run:
 for t in range(n_steps):
@@ -32,15 +33,25 @@ for t in range(n_steps):
     spk, mem = lif(layer_1_out, mem)
 
     trace = beta_trace * trace + input
+    trace_post = beta_trace * trace_post # decay only. this step's output spikes get added at the end
+
+    # Weaken: input j spiked now, but output i already spiked earlier -> j did not cause i
+    # (3,1) * (1,5) -> (3,5), one update per weight
+    layer_1.weight.data -= A_minus * trace_post.unsqueeze(1) * input.unsqueeze(0)
 
     for i in range(3):
         spk_out[i].append(spk[i].item())
         mem_out[i].append(mem[i].item())
+        # Strengthen: output i spiked now, so reward the inputs that spiked recently
         if spk[i].item() == 1.0:
             delta_w = A_plus * trace
             layer_1.weight.data[i] += delta_w
 
-print("final trace:", trace)
+    layer_1.weight.data.clamp_(min=0.0) # keep weights excitatory
+    trace_post = trace_post + spk.detach()
+
+print("final input trace:", trace)
+print("final output trace:", trace_post)
 print("final weights:\n", layer_1.weight.data)
 
 # ---- printed table ----
