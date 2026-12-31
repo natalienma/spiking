@@ -36,7 +36,7 @@ for t in range(n_steps):
     for i in range(3):
         spk_out[i].append(spk[i].item())
         mem_out[i].append(mem[i].item())
-        if spk[i].item == 1.0:
+        if spk[i].item() == 1.0:
             delta_w = A_plus * trace
             layer_1.weight.data[i] += delta_w
 
